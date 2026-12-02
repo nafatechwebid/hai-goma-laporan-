@@ -76,27 +76,27 @@ const sesiTxt=v=>{if(!v)return"-";const d=new Date(v);return `${HARI[d.getDay()]
 const LK="hai_goma_v1";
 function loadLocal(){try{const j=JSON.parse(localStorage.getItem(LK)||"{}");S.reports=j.reports||[];S.exp=j.exp||[];S.inc=j.inc||[]}catch(e){}}
 function persist(){try{localStorage.setItem(LK,JSON.stringify(S))}catch(e){}}
-function put(col,o){if(db){db.collection(col).doc(o.id).set(o).catch(e=>alert("Gagal menyimpan: "+(e.message||e.code)))}else{const a=S[col],i=a.findIndex(x=>x.id==o.id);i<0?a.push(o):a[i]=o;persist();render()}}
+function put(col,o){if(db){return db.collection(col).doc(o.id).set(o).then(()=>true,e=>{alert("Gagal menyimpan: "+(e.message||e.code));return false})}else{const a=S[col],i=a.findIndex(x=>x.id==o.id);i<0?a.push(o):a[i]=o;persist();render();return Promise.resolve(true)}}
 function del(col,id){if(db){db.collection(col).doc(id).delete().catch(e=>alert("Gagal menghapus: "+(e.message||e.code)))}else{S[col]=S[col].filter(x=>x.id!=id);persist();render()}}
-let cur=0,timer=null,vis=false;
+let cur=0,timer=null,vis=false,addBusy=false;
 async function api(m,u,b){const r=await fetch(u,{method:m,headers:b?{"content-type":"application/json"}:{},body:b?JSON.stringify(b):undefined,credentials:"same-origin"});let j={};try{j=await r.json()}catch(e){}
  if(r.status===401&&u!=="/api/login"){showLogin();throw Object.assign(new Error(j.error||"Sesi habis"),{status:401})}
  if(r.status===403&&/finance/i.test(j.error||"")){unlocked=false;S.exp=[];S.inc=[];renderFin();throw Object.assign(new Error("Sesi Finance habis, silakan masuk lagi lalu ulangi."),{status:403})}
  if(!r.ok)throw Object.assign(new Error(j.error||"Gagal ("+r.status+")"),{status:r.status});return j}
 function showLogin(){clearInterval(timer);$("lgn").classList.remove("hide")}
-const sj=o=>JSON.stringify(Object.keys(o).sort().map(k=>[k,o[k]]));
+const sj=o=>JSON.stringify(Object.keys(o).filter(k=>k[0]!=="_").sort().map(k=>[k,o[k]]));
 function makeDb(){return{collection:c=>({doc:id=>({
  set:async o=>{await api("POST","/api/doc",{col:c,id,data:o});const l={...o,id},a=S[c],i=a.findIndex(x=>x.id==id);i<0?a.push(l):a[i]=l;render()},
  delete:async()=>{await api("POST","/api/del",{col:c,id});S[c]=S[c].filter(x=>x.id!=id);render()}})})}}
 let syncPend=false;
 async function pull(since){const bg=since===undefined;let c=since??Math.max(0,cur-5000),ch=false;
- for(let n=0;n<30;n++){const j=await api("GET","/api/sync?since="+c);
+ for(let n=0;n<300;n++){const j=await api("GET","/api/sync?since="+c);
   for(const x of j.rows){const a=S[x.col];if(!a)continue;const i=a.findIndex(z=>z.id==x.id);
    if(x.deleted){if(i>=0){a.splice(i,1);ch=true}}else{const o={...JSON.parse(x.data),id:x.id};if(i<0){a.push(o);ch=true}else if(sj(a[i])!==sj(o)){a[i]=o;ch=true}}
    if(x.updated_at>cur)cur=x.updated_at}
   if(!j.more||cur<=c)break;c=cur}
- if(ch||syncPend){const ae=document.activeElement;if(bg&&ae&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName))syncPend=true;else{syncPend=false;render()}}}
-async function startSync(){$("lgn").classList.add("hide");S.reports=[];S.exp=[];S.inc=[];cur=0;db=makeDb();$("st").textContent="· tersimpan di cloud (data tim) · v4";
+ if(ch||syncPend){const ae=document.activeElement;if(bg&&ae&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName))syncPend=true;else{syncPend=false;const y=scrollY;render();scrollTo(0,y)}}}
+async function startSync(){$("lgn").classList.add("hide");S.reports=[];S.exp=[];S.inc=[];cur=0;db=makeDb();$("st").textContent="· tersimpan di cloud (data tim) · v5";
  try{await pull(0)}catch(e){}render();clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)pull().catch(()=>{})},6000);
  if(!vis){vis=true;document.addEventListener("visibilitychange",()=>{if(!document.hidden&&db)pull().catch(()=>{})})}}
 async function init(){render();try{const m=await api("GET","/api/me");if(m.team){unlocked=!!m.finance;startSync()}else showLogin()}catch(e){showLogin()}}
@@ -106,8 +106,8 @@ async function finLock(){try{await api("POST","/api/lock")}catch(e){}unlocked=fa
 function saveCSV(n,d){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([d],{type:"text/csv;charset=utf-8"}));a.download=n;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
 const DR=["it","ik","ij","ir","et","ek","ej","er"],drafts={};
 ["input","change"].forEach(n=>document.addEventListener(n,e=>{const id=e.target&&e.target.id;if(DR.includes(id)){const t=e.target;setTimeout(()=>{drafts[id]=t.value},0)}}));
-const _rf=renderFin;renderFin=function(){_rf();if(!unlocked)return;DR.forEach(i=>{const e=$(i);if(e&&drafts[i]!==undefined)e.value=drafts[i]})};
-function clearDraft(k){(k==="in"?["ik","ij","ir"]:["ek","ej","er"]).forEach(i=>{drafts[i]=""})}
+const _rf=renderFin;renderFin=function(){if(unlocked)DR.forEach(i=>{const e=$(i);if(e)drafts[i]=e.value});const y=scrollY;_rf();if(!unlocked)return;DR.forEach(i=>{const e=$(i);if(e&&drafts[i]!==undefined)e.value=drafts[i]});scrollTo(0,y)};
+function clearDraft(k){(k==="in"?["ik","ij","ir"]:["ek","ej","er"]).forEach(i=>{drafts[i]="";const e=$(i);if(e)e.value=""});const f=$(k==="in"?"if":"ef"),t=$(k==="in"?"ifs":"efs");if(f)f.value="";if(t)t.textContent=""}
 function fixPer(d){const[a,b]=range(perC);if(d&&(d<a||d>b)){perC={k:"all",f:"",t:""};alert("Tersimpan. Tanggalnya di luar periode yang sedang ditampilkan, jadi periode diubah ke 'Semua' agar data barunya terlihat.")}}
 /* ---------- periode ---------- */
 function perUI(){return `<div class="f" style="margin:0"><div><label>Periode</label><select data-p="k">${[["0","Hari ini"],["1","Kemarin"],["7","7 hari terakhir"],["m","Bulan ini"],["all","Semua"],["c","Pilih tanggal"]].map(([v,l])=>`<option value="${v}" ${per.k==v?"selected":""}>${l}</option>`).join("")}</select></div>${per.k=="c"?`<div><label>Dari</label><input type="date" data-p="f" value="${per.f}"></div><div><label>Sampai</label><input type="date" data-p="t" value="${per.t}"></div>`:""}</div>`}
@@ -205,7 +205,7 @@ document.addEventListener("click",e=>{const t=e.target,a=t.dataset.a,id=t.datase
   case"reset":resetForm();break;case"xp":exportCSV();break;case"xc":exportCF();break;case"xf":exportFin();break;case"pm":calM=new Date(calM.getFullYear(),calM.getMonth()-1,1);renderCal();break;case"nm":calM=new Date(calM.getFullYear(),calM.getMonth()+1,1);renderCal();break;
   case"lg":finLogin();break;case"tl":teamLogin();break;
   case"lo":finLock();break;
-  case"ia":{const j=num($("ij").value);if(!j||!$("it").value)return;fixPer($("it").value);put("inc",{id:Date.now().toString(36),tgl:$("it").value,ket:$("ik").value.trim(),jumlah:j,rek:$("ir").value,bukti:pendImgI,ts:nowTs()});pendImgI="";clearDraft("in")}break;case"ea":{const j=num($("ej").value);if(!j||!$("et").value)return;fixPer($("et").value);put("exp",{id:Date.now().toString(36),tgl:$("et").value,ket:$("ek").value.trim(),jumlah:j,rek:$("er").value,bukti:pendImg,ts:nowTs()});pendImg="";clearDraft("out")}}});
+  case"ia":{const j=num($("ij").value);if(!j||!$("it").value)return;if(addBusy)return;fixPer($("it").value);addBusy=true;put("inc",{id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),tgl:$("it").value,ket:$("ik").value.trim(),jumlah:j,rek:$("ir").value,bukti:pendImgI,ts:nowTs()}).then(ok=>{addBusy=false;if(ok){pendImgI="";clearDraft("in")}})}break;case"ea":{const j=num($("ej").value);if(!j||!$("et").value)return;if(addBusy)return;fixPer($("et").value);addBusy=true;put("exp",{id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),tgl:$("et").value,ket:$("ek").value.trim(),jumlah:j,rek:$("er").value,bukti:pendImg,ts:nowTs()}).then(ok=>{addBusy=false;if(ok){pendImg="";clearDraft("out")}})}}});
 document.addEventListener("change",e=>{const t=e.target;if(t.dataset.w)t.value=nw(t.value);if(t.dataset.m)t.value=t.value.trim()?rp(num(t.value)):"";if(t.id==="if"){const f=t.files[0];if(f)shrink(f).then(u=>{pendImgI=u;$("ifs").textContent="✓ Bukti siap diupload"}).catch(()=>alert("Gagal membaca gambar"));else{pendImgI="";$("ifs").textContent=""}return}
  if(t.id==="ef"){const f=t.files[0];if(f)shrink(f).then(u=>{pendImg=u;$("efs").textContent="✓ Bukti siap diupload"}).catch(()=>alert("Gagal membaca gambar"));else{pendImg="";$("efs").textContent=""}return}
  if(t.dataset.c){perC[t.dataset.c]=t.value;render()}if(t.dataset.q){perA[t.dataset.q]=t.value;render()}if(t.dataset.p){per[t.dataset.p]=t.value;render()}
