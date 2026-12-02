@@ -6,6 +6,8 @@ const COLS = { reports: "team", exp: "finance", inc: "finance" };
 const TEAM_TTL = 30 * 86400;
 const FIN_TTL = 8 * 3600;
 const MAX_BODY = 1_800_000;
+const SYNC_LIMIT = 200;
+const SYNC_BYTES = 3_000_000;
 const enc = new TextEncoder();
 
 const json = (o, status = 200, headers = {}) =>
@@ -131,10 +133,18 @@ async function handleApi(req, env, url) {
     const cols = Object.keys(COLS).filter((c) => COLS[c] === "team" || s.finance);
     const ph = cols.map(() => "?").join(",");
     const rs = await env.DB.prepare(
-      `SELECT col, id, data, deleted, updated_at FROM docs WHERE updated_at>=? AND col IN (${ph}) ORDER BY updated_at LIMIT 1000`
+      `SELECT col, id, data, deleted, updated_at FROM docs WHERE updated_at>=? AND col IN (${ph}) ORDER BY updated_at LIMIT ${SYNC_LIMIT}`
     ).bind(since, ...cols).all();
-    const rows = rs.results || [];
-    return json({ rows, more: rows.length >= 1000 });
+    let rows = rs.results || [];
+    // Baris bisa memuat gambar bukti (base64). Batasi ukuran respons agar tidak membengkak.
+    let size = 0, cut = rows.length;
+    for (let i = 0; i < rows.length; i++) {
+      size += (rows[i].data || "").length;
+      if (size > SYNC_BYTES && i > 0) { cut = i; break; }
+    }
+    const more = cut < rows.length || rows.length >= SYNC_LIMIT;
+    rows = rows.slice(0, cut);
+    return json({ rows, more });
   }
 
   if (path === "/api/doc" && method === "POST") {
