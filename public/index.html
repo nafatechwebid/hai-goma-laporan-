@@ -81,6 +81,7 @@ function del(col,id){if(db){db.collection(col).doc(id).delete().catch(e=>alert("
 let cur=0,timer=null,vis=false;
 async function api(m,u,b){const r=await fetch(u,{method:m,headers:b?{"content-type":"application/json"}:{},body:b?JSON.stringify(b):undefined,credentials:"same-origin"});let j={};try{j=await r.json()}catch(e){}
  if(r.status===401&&u!=="/api/login"){showLogin();throw Object.assign(new Error(j.error||"Sesi habis"),{status:401})}
+ if(r.status===403&&/finance/i.test(j.error||"")){unlocked=false;S.exp=[];S.inc=[];renderFin();throw Object.assign(new Error("Sesi Finance habis, silakan masuk lagi lalu ulangi."),{status:403})}
  if(!r.ok)throw Object.assign(new Error(j.error||"Gagal ("+r.status+")"),{status:r.status});return j}
 function showLogin(){clearInterval(timer);$("lgn").classList.remove("hide")}
 const sj=o=>JSON.stringify(Object.keys(o).sort().map(k=>[k,o[k]]));
@@ -103,6 +104,11 @@ async function teamLogin(){try{await api("POST","/api/login",{role:"team",passwo
 async function finLogin(){try{await api("POST","/api/login",{role:"finance",user:$("lu").value,password:$("lp").value});unlocked=true;S.exp=[];S.inc=[];await pull(0);renderFin()}catch(e){$("le").textContent=e.status===429?e.message:"Akses/password salah"}}
 async function finLock(){try{await api("POST","/api/lock")}catch(e){}unlocked=false;S.exp=[];S.inc=[];renderFin()}
 function saveCSV(n,d){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([d],{type:"text/csv;charset=utf-8"}));a.download=n;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+const DR=["it","ik","ij","ir","et","ek","ej","er"],drafts={};
+["input","change"].forEach(n=>document.addEventListener(n,e=>{const id=e.target&&e.target.id;if(DR.includes(id)){const t=e.target;setTimeout(()=>{drafts[id]=t.value},0)}}));
+const _rf=renderFin;renderFin=function(){_rf();if(!unlocked)return;DR.forEach(i=>{const e=$(i);if(e&&drafts[i]!==undefined)e.value=drafts[i]})};
+function clearDraft(k){(k==="in"?["ik","ij","ir"]:["ek","ej","er"]).forEach(i=>{drafts[i]=""})}
+function fixPer(d){const[a,b]=range(perC);if(d&&(d<a||d>b)){perC={k:"all",f:"",t:""};alert("Tersimpan. Tanggalnya di luar periode yang sedang ditampilkan, jadi periode diubah ke 'Semua' agar data barunya terlihat.")}}
 /* ---------- periode ---------- */
 function perUI(){return `<div class="f" style="margin:0"><div><label>Periode</label><select data-p="k">${[["0","Hari ini"],["1","Kemarin"],["7","7 hari terakhir"],["m","Bulan ini"],["all","Semua"],["c","Pilih tanggal"]].map(([v,l])=>`<option value="${v}" ${per.k==v?"selected":""}>${l}</option>`).join("")}</select></div>${per.k=="c"?`<div><label>Dari</label><input type="date" data-p="f" value="${per.f}"></div><div><label>Sampai</label><input type="date" data-p="t" value="${per.t}"></div>`:""}</div>`}
 function range(P=per){const t=today();switch(P.k){case"0":return[t,t];case"1":return[addD(t,-1),addD(t,-1)];case"7":return[addD(t,-6),t];case"m":return[t.slice(0,8)+"01",t];case"c":return[P.f||"0000",P.t||"9999"];default:return["0000","9999"]}}
@@ -199,7 +205,7 @@ document.addEventListener("click",e=>{const t=e.target,a=t.dataset.a,id=t.datase
   case"reset":resetForm();break;case"xp":exportCSV();break;case"xc":exportCF();break;case"xf":exportFin();break;case"pm":calM=new Date(calM.getFullYear(),calM.getMonth()-1,1);renderCal();break;case"nm":calM=new Date(calM.getFullYear(),calM.getMonth()+1,1);renderCal();break;
   case"lg":finLogin();break;case"tl":teamLogin();break;
   case"lo":finLock();break;
-  case"ia":{const j=num($("ij").value);if(!j||!$("it").value)return;put("inc",{id:Date.now().toString(36),tgl:$("it").value,ket:$("ik").value.trim(),jumlah:j,rek:$("ir").value,bukti:pendImgI,ts:nowTs()});pendImgI=""}break;case"ea":{const j=num($("ej").value);if(!j||!$("et").value)return;put("exp",{id:Date.now().toString(36),tgl:$("et").value,ket:$("ek").value.trim(),jumlah:j,rek:$("er").value,bukti:pendImg,ts:nowTs()});pendImg=""}}});
+  case"ia":{const j=num($("ij").value);if(!j||!$("it").value)return;fixPer($("it").value);put("inc",{id:Date.now().toString(36),tgl:$("it").value,ket:$("ik").value.trim(),jumlah:j,rek:$("ir").value,bukti:pendImgI,ts:nowTs()});pendImgI="";clearDraft("in")}break;case"ea":{const j=num($("ej").value);if(!j||!$("et").value)return;fixPer($("et").value);put("exp",{id:Date.now().toString(36),tgl:$("et").value,ket:$("ek").value.trim(),jumlah:j,rek:$("er").value,bukti:pendImg,ts:nowTs()});pendImg="";clearDraft("out")}}});
 document.addEventListener("change",e=>{const t=e.target;if(t.dataset.w)t.value=nw(t.value);if(t.dataset.m)t.value=t.value.trim()?rp(num(t.value)):"";if(t.id==="if"){const f=t.files[0];if(f)shrink(f).then(u=>{pendImgI=u;$("ifs").textContent="✓ Bukti siap diupload"}).catch(()=>alert("Gagal membaca gambar"));else{pendImgI="";$("ifs").textContent=""}return}
  if(t.id==="ef"){const f=t.files[0];if(f)shrink(f).then(u=>{pendImg=u;$("efs").textContent="✓ Bukti siap diupload"}).catch(()=>alert("Gagal membaca gambar"));else{pendImg="";$("efs").textContent=""}return}
  if(t.dataset.c){perC[t.dataset.c]=t.value;render()}if(t.dataset.q){perA[t.dataset.q]=t.value;render()}if(t.dataset.p){per[t.dataset.p]=t.value;render()}
