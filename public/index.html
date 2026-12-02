@@ -44,6 +44,8 @@ td{display:flex;justify-content:space-between;align-items:center;gap:10px;white-
 td input,td select{width:100%!important;max-width:58%}tr.hl{background:#fff176;color:#3b2417}tr.hl td{background:transparent}tr.hl td::before{color:#6b4226}}
 #st{font-size:11px;opacity:.85}
 #lgn{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:100}#lgn.hide{display:none}
+.cal .dots{display:flex;gap:2px;justify-content:center;flex-wrap:wrap;margin-top:2px}.cal .dt{min-width:15px;padding:0 3px;border-radius:8px;color:#fff;font-size:10px;line-height:15px}.cal .td .dt{outline:1px solid #fff}
+.cleg{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--mut)}.cleg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
 </style></head><body>
 <div id="lgn" class="hide"><div class="card" style="width:min(340px,92vw);margin:0"><h3>🔒 HAI GOMA</h3><label>Password tim</label><input id="tp" type="password" autocomplete="current-password"><p><button class="btn" id="tl">Masuk</button> <span id="te" style="color:var(--red)"></span></p></div></div>
 <header><h1>HAI GOMA</h1><small>Laporan Admin &amp; Keuangan <span id="st"></span></small>
@@ -55,7 +57,7 @@ td input,td select{width:100%!important;max-width:58%}tr.hl{background:#fff176;c
  <p><button class="btn" id="save">Simpan</button> <button class="btn s" id="reset">Batal / Kosongkan</button></p></div>
  <div class="card"><div class="hd" style="margin-bottom:6px"><h3 style="font-size:15px">Data Laporan Admin</h3><input id="qa" placeholder="🔍 Cari nama / WA pasien" style="max-width:280px"></div><div id="arem"></div><div id="aper"></div><div class="tw" id="atable"></div></div>
 </section>
-<section id="cal" class="hide"><div class="grid g2"><div class="card"><div class="row" style="justify-content:space-between"><button class="btn s" id="pm">◀</button><h3 id="mt" style="margin:0"></h3><button class="btn s" id="nm">▶</button></div><div class="cal" id="grid" style="margin-top:10px"></div></div><div class="card"><h3 id="dt">Pilih tanggal</h3><div id="dl"></div></div></div></section>
+<section id="cal" class="hide"><div class="grid g2"><div class="card"><div class="row" style="justify-content:space-between"><button class="btn s" id="pm">◀</button><h3 id="mt" style="margin:0"></h3><button class="btn s" id="nm">▶</button></div><div class="cal" id="grid" style="margin-top:10px"></div><div class="cleg"><span><i style="background:var(--ok)"></i>Jalan</span><span><i style="background:#d98e04"></i>Belum</span><span><i style="background:var(--red)"></i>Cancel</span></div></div><div class="card"><h3 id="dt">Pilih tanggal</h3><div id="dl"></div></div></div></section>
 <section id="fin" class="hide"></section>
 </main><div id="iv" class="hide"><img id="ivi" alt="Bukti transfer" style="max-width:92vw;max-height:88vh;border-radius:8px"></div><div id="dm" class="hide"><div class="card" style="min-width:260px;text-align:center;margin:0"><h3>Yakin di hapus?</h3><p><button class="btn" data-a="yes">Ya</button> <button class="btn s" data-a="no">Tidak</button></p></div></div>
 <script>
@@ -85,13 +87,14 @@ const sj=o=>JSON.stringify(Object.keys(o).sort().map(k=>[k,o[k]]));
 function makeDb(){return{collection:c=>({doc:id=>({
  set:async o=>{await api("POST","/api/doc",{col:c,id,data:o});const l={...o,id},a=S[c],i=a.findIndex(x=>x.id==id);i<0?a.push(l):a[i]=l;render()},
  delete:async()=>{await api("POST","/api/del",{col:c,id});S[c]=S[c].filter(x=>x.id!=id);render()}})})}}
-async function pull(since){let c=since??Math.max(0,cur-5000),ch=false;
+let syncPend=false;
+async function pull(since){const bg=since===undefined;let c=since??Math.max(0,cur-5000),ch=false;
  for(let n=0;n<30;n++){const j=await api("GET","/api/sync?since="+c);
   for(const x of j.rows){const a=S[x.col];if(!a)continue;const i=a.findIndex(z=>z.id==x.id);
    if(x.deleted){if(i>=0){a.splice(i,1);ch=true}}else{const o={...JSON.parse(x.data),id:x.id};if(i<0){a.push(o);ch=true}else if(sj(a[i])!==sj(o)){a[i]=o;ch=true}}
    if(x.updated_at>cur)cur=x.updated_at}
   if(!j.more||cur<=c)break;c=cur}
- if(ch)render()}
+ if(ch||syncPend){const ae=document.activeElement;if(bg&&ae&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName))syncPend=true;else{syncPend=false;render()}}}
 async function startSync(){$("lgn").classList.add("hide");S.reports=[];S.exp=[];S.inc=[];cur=0;db=makeDb();$("st").textContent="· tersimpan di cloud (data tim)";
  try{await pull(0)}catch(e){}render();clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)pull().catch(()=>{})},6000);
  if(!vis){vis=true;document.addEventListener("visibilitychange",()=>{if(!document.hidden&&db)pull().catch(()=>{})})}}
@@ -172,9 +175,10 @@ function resetForm(){editId=null;FLD.forEach(([k,,t,o])=>{$("f_"+k).value=k==="t
 function renderAdm(){$("arem").innerHTML=remUI();$("aper").innerHTML=perUIA();$("atable").innerHTML=`<table><tr><th>Tgl Invoice</th><th>Admin</th><th>Pasien</th><th>WA Pasien</th><th>Domisili</th><th>Ads</th><th>Total</th><th>Terapis</th><th>WA Terapis</th><th>Waktu Sesi</th><th>Status</th><th>Ket</th><th></th></tr>${listA().map(r=>`<tr class="${r.id===hl?"hl":""}" data-r="${esc(r.id)}"><td>${esc(r.tgl)}</td><td>${esc(r.admin)}</td><td>${esc(r.nama)}</td><td>${wa(r.waPasien)}</td><td>${esc(r.domisili)}</td><td>${esc(r.ads)}</td><td>${rp(r.total)}</td><td>${esc(r.terapis)}</td><td>${wa(r.waTerapis)}</td><td>${sesiTxt(r.sesi)}</td><td><select class="tag ${esc(r.status)}" style="width:auto;color:#fff;border:0" data-f="status" data-id="${esc(r.id)}">${["Jalan","Cancel","Belum"].map(x=>`<option ${x===r.status?"selected":""} style="color:#000">${x}</option>`).join("")}</select></td><td>${esc(r.ket)}</td><td><button class="btn s" data-a="ed" data-id="${esc(r.id)}">Edit</button> <button class="btn s" data-a="dr" data-id="${esc(r.id)}">Hapus</button></td></tr>`).join("")}</table>`}
 function renderCal(){const y=calM.getFullYear(),m=calM.getMonth(),f=new Date(y,m,1).getDay(),n=new Date(y,m+1,0).getDate(),t=today();$("mt").textContent=BLN[m]+" "+y;
  let h=HARI.map(x=>`<div class="h">${x.slice(0,3)}</div>`).join("")+'<div class="h"></div>'.repeat(f);
- for(let d=1;d<=n;d++){const k=`${y}-${p2(m+1)}-${p2(d)}`,c=S.reports.filter(r=>r.sesi&&r.sesi.slice(0,10)===k&&r.status==="Belum").length;h+=`<div data-d="${k}" class="${k===t?"td":""} ${k===calSel?"sel":""}">${d}${c?`<small>${c} sesi</small>`:""}</div>`}
- $("grid").innerHTML=h;if(calSel){const L=S.reports.filter(r=>r.sesi&&r.sesi.slice(0,10)===calSel&&r.status==="Belum").sort((a,b)=>a.sesi.localeCompare(b.sesi)),d=new Date(calSel+"T00:00:00");$("dt").textContent=`${HARI[d.getDay()]}, ${d.getDate()} ${BLN[d.getMonth()]} ${d.getFullYear()}`;
- $("dl").innerHTML=L.map(r=>`<div class="rem" style="background:var(--bg);color:var(--ink);border-color:var(--line)">Tgl Invoice: <b>${esc(r.tgl)}</b> <span class="tag ${esc(r.status)}">${esc(r.status)}</span><br>Pasien: <b>${esc(r.nama)}</b> · WA ${wa(r.waPasien)}<br>Terapis: <b>${esc(r.terapis)}</b> · WA ${wa(r.waTerapis)}<br>Jadwal sesi: <b>${sesiTxt(r.sesi)}</b><div style="text-align:right"><button class="btn s" data-a="ck" data-id="${esc(r.id)}">Cek</button></div></div>`).join("")||'<small style="color:var(--mut)">Tidak ada jadwal.</small>'}}
+ for(let d=1;d<=n;d++){const k=`${y}-${p2(m+1)}-${p2(d)}`,sl=S.reports.filter(r=>r.sesi&&r.sesi.slice(0,10)===k),cj=sl.filter(r=>r.status==="Jalan").length,cc=sl.filter(r=>r.status==="Cancel").length,cb=sl.length-cj-cc;h+=`<div data-d="${k}" class="${k===t?"td":""} ${k===calSel?"sel":""}">${d}${sl.length?`<small>${sl.length} sesi</small><small class="dots">${cj?`<span class="dt Jalan">${cj}</span>`:""}${cb?`<span class="dt Belum">${cb}</span>`:""}${cc?`<span class="dt Cancel">${cc}</span>`:""}</small>`:""}</div>`}
+ $("grid").innerHTML=h;if(calSel){const L=S.reports.filter(r=>r.sesi&&r.sesi.slice(0,10)===calSel).sort((a,b)=>a.sesi.localeCompare(b.sesi)),d=new Date(calSel+"T00:00:00");$("dt").textContent=`${HARI[d.getDay()]}, ${d.getDate()} ${BLN[d.getMonth()]} ${d.getFullYear()}`;
+ $("dl").innerHTML=L.map(r=>`<div class="rem" style="background:var(--bg);color:var(--ink);border-color:var(--line)">Tgl Invoice: <b>${esc(r.tgl)}</b> <span class="tag ${esc(r.status)}">${esc(r.status)}</span><br>Pasien: <b>${esc(r.nama)}</b> · WA ${wa(r.waPasien)}<br>Terapis: <b>${esc(r.terapis)}</b> · WA ${wa(r.waTerapis)}<br>Jadwal sesi: <b>${sesiTxt(r.sesi)}</b><div style="text-align:right"><button class="btn s" data-a="ck" data-id="${esc(r.id)}">Cek</button></div></div>`).join("")||'<small style="color:var(--mut)">Tidak ada jadwal.</small>'}
+ else $("dl").innerHTML='<small style="color:var(--mut)">Klik tanggal untuk melihat jadwal sesi.</small>'}
 function render(){["dash","adm","cal","fin"].forEach(t=>$(t).classList.toggle("hide",t!==tab));document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.t===tab));
  if(tab==="dash")renderDash();else if(tab==="adm")renderAdm();else if(tab==="cal")renderCal();else renderFin();mob()}
 function mob(){document.querySelectorAll("table").forEach(t=>{const h=[...t.querySelectorAll("th")].map(x=>x.textContent);t.querySelectorAll("tr").forEach(r=>{r.classList.toggle("hr",!!r.querySelector("th"));[...r.children].forEach((c,i)=>{if(c.tagName==="TD")c.dataset.l=h[i]||""})})})}
