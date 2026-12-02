@@ -96,7 +96,7 @@ async function pull(since){const bg=since===undefined;let c=since??Math.max(0,cu
    if(x.updated_at>cur)cur=x.updated_at}
   if(!j.more||cur<=c)break;c=cur}
  if(ch||syncPend){const ae=document.activeElement;if(bg&&ae&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName))syncPend=true;else{syncPend=false;render()}}}
-async function startSync(){$("lgn").classList.add("hide");S.reports=[];S.exp=[];S.inc=[];cur=0;db=makeDb();$("st").textContent="· tersimpan di cloud (data tim)";
+async function startSync(){$("lgn").classList.add("hide");S.reports=[];S.exp=[];S.inc=[];cur=0;db=makeDb();$("st").textContent="· tersimpan di cloud (data tim) · v4";
  try{await pull(0)}catch(e){}render();clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)pull().catch(()=>{})},6000);
  if(!vis){vis=true;document.addEventListener("visibilitychange",()=>{if(!document.hidden&&db)pull().catch(()=>{})})}}
 async function init(){render();try{const m=await api("GET","/api/me");if(m.team){unlocked=!!m.finance;startSync()}else showLogin()}catch(e){showLogin()}}
