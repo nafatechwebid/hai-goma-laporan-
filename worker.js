@@ -8,6 +8,12 @@ const FIN_TTL = 8 * 3600;
 const MAX_BODY = 1_800_000;
 const SYNC_LIMIT = 200;
 const SYNC_BYTES = 3_000_000;
+// Kolom milik finance di dalam dokumen "reports". Tim tidak boleh melihat / mengubahnya.
+const FIN_FIELDS = ["pemasukan", "tglTransfer", "rekening"];
+const stripFin = (txt) => {
+  try { const o = JSON.parse(txt); FIN_FIELDS.forEach((k) => delete o[k]); return JSON.stringify(o); }
+  catch { return "{}"; }
+};
 const enc = new TextEncoder();
 
 const json = (o, status = 200, headers = {}) =>
@@ -144,6 +150,7 @@ async function handleApi(req, env, url) {
     }
     const more = cut < rows.length || rows.length >= SYNC_LIMIT;
     rows = rows.slice(0, cut);
+    if (!s.finance) rows = rows.map((r) => (r.col === "reports" && !r.deleted ? { ...r, data: stripFin(r.data) } : r));
     return json({ rows, more });
   }
 
@@ -155,6 +162,14 @@ async function handleApi(req, env, url) {
     if (!validId(b.id) || !b.data || typeof b.data !== "object" || Array.isArray(b.data))
       return json({ error: "Data tidak valid" }, 400);
     b.data.id = b.id;
+    if (b.col === "reports" && !s.finance) {
+      // Tim tidak boleh mengisi/mengubah data keuangan; nilai lama dari database dipertahankan.
+      FIN_FIELDS.forEach((k) => delete b.data[k]);
+      const old = await env.DB.prepare("SELECT data FROM docs WHERE col=? AND id=? AND deleted=0").bind(b.col, b.id).first();
+      if (old) {
+        try { const o = JSON.parse(old.data); FIN_FIELDS.forEach((k) => { if (o[k] !== undefined) b.data[k] = o[k]; }); } catch {}
+      }
+    }
     await env.DB.prepare(
       `INSERT INTO docs (col, id, data, deleted, updated_at) VALUES (?, ?, ?, 0, ?)
        ON CONFLICT(col, id) DO UPDATE SET data=excluded.data, deleted=0, updated_at=excluded.updated_at`
