@@ -102,7 +102,7 @@ async function startSync(){$("lgn").classList.add("hide");S.reports=[];S.exp=[];
 async function init(){render();try{const m=await api("GET","/api/me");if(m.team){unlocked=!!m.finance;startSync()}else showLogin()}catch(e){showLogin()}}
 async function teamLogin(){try{await api("POST","/api/login",{role:"team",password:$("tp").value});$("tp").value="";$("te").textContent="";await startSync()}catch(e){$("te").textContent=e.status===429?e.message:"Password salah"}}
 async function finLogin(){try{await api("POST","/api/login",{role:"finance",user:$("lu").value,password:$("lp").value});unlocked=true;S.exp=[];S.inc=[];await pull(0);renderFin()}catch(e){$("le").textContent=e.status===429?e.message:"Akses/password salah"}}
-async function finLock(){try{await api("POST","/api/lock")}catch(e){}unlocked=false;S.exp=[];S.inc=[];renderFin()}
+async function finLock(){try{await api("POST","/api/lock")}catch(e){}unlocked=false;S.exp=[];S.inc=[];S.reports.forEach(r=>{delete r.pemasukan;delete r.tglTransfer;delete r.rekening});renderFin()}
 function saveCSV(n,d){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([d],{type:"text/csv;charset=utf-8"}));a.download=n;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
 const DR=["it","ik","ij","ir","et","ek","ej","er"],drafts={};
 ["input","change"].forEach(n=>document.addEventListener(n,e=>{const id=e.target&&e.target.id;if(DR.includes(id)){const t=e.target;setTimeout(()=>{drafts[id]=t.value},0)}}));
