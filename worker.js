@@ -1,6 +1,6 @@
 // HAI GOMA - Laporan Admin & Keuangan | Cloudflare Worker + D1
 // Secrets yang wajib diisi: TEAM_PASSWORD, FINANCE_PASSWORD, SESSION_SECRET
-// Opsional: FINANCE_USER (default "finance goma")
+// Opsional: FINANCE_USER (kalau diisi, halaman /finance tetap minta user; kosong = cukup password)
 
 const COLS = { reports: "team", exp: "finance", inc: "finance" };
 const TEAM_TTL = 30 * 86400;
@@ -63,7 +63,7 @@ const setCookie = (n, v, ttl) => `${n}=${v}; Path=/; Max-Age=${ttl}; HttpOnly; S
 
 async function session(req, env) {
   const team = await checkToken(env, getCookie(req, "gm_t"), "team");
-  const finance = team && (await checkToken(env, getCookie(req, "gm_f"), "finance"));
+  const finance = await checkToken(env, getCookie(req, "gm_f"), "finance");
   return { team, finance };
 }
 
@@ -108,10 +108,9 @@ async function handleApi(req, env, url) {
       return json({ ok: true }, 200, { "set-cookie": setCookie("gm_t", tok, TEAM_TTL) });
     }
     if (b.role === "finance") {
-      const s = await session(req, env);
-      if (!s.team) return json({ error: "Login tim dulu" }, 401);
-      const wantUser = String(env.FINANCE_USER || "finance goma").trim().toLowerCase();
-      const userOk = String(b.user || "").trim().toLowerCase() === wantUser;
+      // Finance login sendiri lewat halaman /finance (cukup password). Kalau FINANCE_USER diisi, user ikut dicek.
+      const wantUser = String(env.FINANCE_USER || "").trim().toLowerCase();
+      const userOk = !wantUser || String(b.user || "").trim().toLowerCase() === wantUser;
       const passOk = await pwOk(env, String(b.password || ""), env.FINANCE_PASSWORD);
       if (!userOk || !passOk) return fail(403);
       const tok = await makeToken(env, "finance", FIN_TTL);
@@ -130,9 +129,9 @@ async function handleApi(req, env, url) {
     return new Response('{"ok":true}', { headers: h });
   }
 
-  // Semua endpoint di bawah ini butuh login tim
+  // Semua endpoint di bawah ini butuh login tim ATAU login finance
   const s = await session(req, env);
-  if (!s.team) return json({ error: "Belum login" }, 401);
+  if (!s.team && !s.finance) return json({ error: "Belum login" }, 401);
 
   if (path === "/api/sync" && method === "GET") {
     const since = Math.max(0, +url.searchParams.get("since") || 0);
@@ -201,6 +200,15 @@ export default {
         return json({ error: e.message || "Server error" }, e.status || 500);
       }
     }
-    return env.ASSETS.fetch(req);
+    // Halaman khusus keuangan: /finance memuat aplikasi yang sama, tapi hanya menampilkan bagian Keuangan
+    const page = url.pathname === "/finance" || url.pathname === "/finance/"
+      ? await env.ASSETS.fetch(new Request(new URL("/", req.url), req))
+      : await env.ASSETS.fetch(req);
+    // Jangan simpan halaman di cache browser/Cloudflare supaya versi terbaru langsung tampil
+    const ct = page.headers.get("content-type") || "";
+    if (!ct.includes("text/html")) return page;
+    const h = new Headers(page.headers);
+    h.set("cache-control", "no-store");
+    return new Response(page.body, { status: page.status, headers: h });
   },
 };
