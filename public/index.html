@@ -44,7 +44,9 @@ td{display:flex;justify-content:space-between;align-items:center;gap:10px;white-
 td input,td select{width:100%!important;max-width:58%}tr.hl{background:#fff176;color:#3b2417}tr.hl td{background:transparent}tr.hl td::before{color:#6b4226}}
 #st{font-size:11px;opacity:.85}
 .xs{display:flex;flex-direction:column;align-items:flex-end;gap:8px}.xs input{width:280px;max-width:100%}
-@media(min-width:721px){main.wide{max-width:none}
+main.wide{max-width:none;width:100%;margin:0;padding-left:12px;padding-right:12px}
+body:has(main.wide) header{padding-left:12px;padding-right:12px}
+@media(min-width:721px){
 #atable{overflow-x:hidden;overflow-y:auto;max-height:calc(100vh - 140px);min-height:240px}
 #atable table{min-width:0;width:100%}
 #atable th,#atable td{white-space:normal;word-break:break-word;padding:7px 6px;font-size:13px}
@@ -104,7 +106,7 @@ async function pull(since){const bg=since===undefined;let c=since??Math.max(0,cu
    if(x.updated_at>cur)cur=x.updated_at}
   if(!j.more||cur<=c)break;c=cur}
  if(ch||syncPend){const ae=document.activeElement;if(bg&&ae&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName))syncPend=true;else{syncPend=false;const y=scrollY;render();scrollTo(0,y)}}}
-async function startSync(){$("lgn").classList.add("hide");S.reports=[];S.exp=[];S.inc=[];cur=0;db=makeDb();$("st").textContent="· tersimpan di cloud (data tim) · v5";
+async function startSync(){$("lgn").classList.add("hide");S.reports=[];S.exp=[];S.inc=[];cur=0;db=makeDb();$("st").textContent="· tersimpan di cloud (data tim) · v6";
  try{await pull(0)}catch(e){}render();clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)pull().catch(()=>{})},6000);
  if(!vis){vis=true;document.addEventListener("visibilitychange",()=>{if(!document.hidden&&db)pull().catch(()=>{})})}}
 async function init(){render();try{const m=await api("GET","/api/me");if(FINPAGE){if(m.finance){unlocked=true;startSync()}else showLogin()}else if(m.team){unlocked=false;startSync()}else showLogin()}catch(e){showLogin()}}
